@@ -6,6 +6,24 @@ Deterministic: a fixed string, no input, no network, no clock, no randomness.
 """
 
 import os
+import tempfile
+
+
+def _write_atomic(path: str, text: str) -> None:
+    """Write text atomically so a partial write never leaves a corrupt file."""
+    directory = os.path.dirname(path)
+    os.makedirs(directory, exist_ok=True)
+    fd, tmp_path = tempfile.mkstemp(dir=directory, prefix=".entry-", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+        os.replace(tmp_path, path)
+    except BaseException:
+        try:
+            os.unlink(tmp_path)
+        except OSError:
+            pass
+        raise
 
 TEXT = """Dear reader,
 
@@ -27,8 +45,7 @@ def main() -> None:
     if not text.strip():
         raise SystemExit("entry text must not be only whitespace")
     os.makedirs(os.path.dirname(OUTPUT_PATH), exist_ok=True)
-    with open(OUTPUT_PATH, "w", encoding="utf-8", newline="\n") as f:
-        f.write(text)
+    _write_atomic(OUTPUT_PATH, text)
 
 
 if __name__ == "__main__":
